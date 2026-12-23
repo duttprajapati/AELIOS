@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { KeyRound, Shield, UserCheck, UserPlus, UserX } from 'lucide-react';
+import { KeyRound, Plus, UserCheck, UserX } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
   createTeamMember,
@@ -10,6 +10,7 @@ import type { UserProfile, UserRole } from '../types';
 
 export function AdminTeamView() {
   const { session, teamMembers, refreshTeam, showToast } = useApp();
+  const [showAdd, setShowAdd] = useState(false);
   const [loginId, setLoginId] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [role, setRole] = useState<UserRole>('employee');
@@ -31,8 +32,9 @@ export function AdminTeamView() {
       setDisplayName('');
       setPassword('');
       setRole('employee');
+      setShowAdd(false);
       await refreshTeam();
-      showToast('Account created ✓');
+      showToast('Account added');
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Could not create account.');
     } finally {
@@ -47,7 +49,7 @@ export function AdminTeamView() {
       await refreshTeam();
       showToast(member.active ? `${member.login_id} disabled` : `${member.login_id} enabled`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to update account.');
+      showToast(err instanceof Error ? err.message : 'Failed to update.');
     }
   };
 
@@ -61,144 +63,147 @@ export function AdminTeamView() {
       setResetTarget(null);
       setNewPass('');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to reset password.');
+      showToast(err instanceof Error ? err.message : 'Reset failed.');
     } finally {
       setResetBusy(false);
     }
   };
 
   return (
-    <div className="scroll-smooth-touch h-full overflow-y-auto px-4 py-4">
-      <div className="mx-auto max-w-2xl space-y-5 pb-6">
-        {/* Add Member Form */}
-        <form
-          onSubmit={handleCreate}
-          className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4"
-        >
-          <div className="flex items-center gap-2">
-            <UserPlus className="h-4 w-4 text-indigo-400" />
-            <h2 className="text-sm font-semibold text-white">Add Employee or Admin</h2>
-          </div>
-
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <input
-              type="text"
-              value={loginId}
-              onChange={(e) => setLoginId(e.target.value.toUpperCase())}
-              placeholder="Login ID (e.g. EMP006)"
-              required
-              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
-            />
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Full Name"
-              required
-              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
-            />
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as UserRole)}
-              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
-            >
-              <option value="employee">Employee</option>
-              <option value="admin">Admin</option>
-            </select>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Initial Password (min 6 chars)"
-              minLength={6}
-              required
-              className="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
-            />
-          </div>
-
-          {formError && (
-            <p className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              {formError}
-            </p>
-          )}
-
+    <div className="scroll-smooth-touch h-full overflow-y-auto bg-black px-4 py-4">
+      <div className="mx-auto max-w-2xl space-y-4 pb-6">
+        {/* Top Action Bar */}
+        <div className="flex items-center justify-between px-1">
+          <span className="text-xs font-medium text-zinc-500">
+            {teamMembers.length} members
+          </span>
           <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50 sm:w-auto sm:px-5"
+            type="button"
+            onClick={() => setShowAdd((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              showAdd
+                ? 'bg-white/10 text-zinc-200'
+                : 'bg-white text-black hover:bg-zinc-200'
+            }`}
           >
-            {busy ? 'Creating…' : 'Create Account'}
+            <Plus className="h-3.5 w-3.5" />
+            {showAdd ? 'Close' : 'Add Member'}
           </button>
-        </form>
+        </div>
 
-        {/* Roster List */}
-        <div className="space-y-2">
-          <h3 className="px-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Team Members ({teamMembers.length})
-          </h3>
+        {/* Collapsible Add Form */}
+        {showAdd && (
+          <form
+            onSubmit={handleCreate}
+            className="space-y-2.5 rounded-2xl border border-white/[0.08] bg-[#141416] p-4"
+          >
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input
+                type="text"
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value.toUpperCase())}
+                placeholder="ID (e.g. EMP006)"
+                required
+                className="rounded-xl border border-white/[0.08] bg-black px-3 py-2.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#0a84ff]"
+              />
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="Name"
+                required
+                className="rounded-xl border border-white/[0.08] bg-black px-3 py-2.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#0a84ff]"
+              />
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as UserRole)}
+                className="rounded-xl border border-white/[0.08] bg-black px-3 py-2.5 text-xs text-white outline-none focus:border-[#0a84ff]"
+              >
+                <option value="employee">Employee</option>
+                <option value="admin">Admin</option>
+              </select>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password (min 6)"
+                minLength={6}
+                required
+                className="rounded-xl border border-white/[0.08] bg-black px-3 py-2.5 text-xs text-white placeholder-zinc-500 outline-none focus:border-[#0a84ff]"
+              />
+            </div>
+
+            {formError && <p className="text-xs text-rose-400">{formError}</p>}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-xl bg-[#0a84ff] py-2.5 text-xs font-semibold text-white hover:bg-blue-400 disabled:opacity-50"
+            >
+              {busy ? 'Creating…' : 'Create Account'}
+            </button>
+          </form>
+        )}
+
+        {/* Inset Member List */}
+        <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141416]">
           {teamMembers.map((member) => {
             const isSelf = session?.user.id === member.id;
             return (
               <div
                 key={member.id}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-3.5 ${
-                  member.active
-                    ? 'border-slate-800 bg-slate-900/90'
-                    : 'border-slate-800/60 bg-slate-900/40 opacity-70'
+                className={`flex items-center justify-between gap-3 px-4 py-3 ${
+                  member.active ? '' : 'opacity-50'
                 }`}
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-white">{member.display_name}</span>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                        member.role === 'admin'
-                          ? 'bg-indigo-500/20 text-indigo-300'
-                          : 'bg-sky-500/20 text-sky-300'
-                      }`}
-                    >
-                      {member.role === 'admin' && <Shield className="h-2.5 w-2.5" />}
-                      {member.role}
-                    </span>
-                    {!member.active && (
-                      <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-semibold text-rose-300">
-                        Disabled
-                      </span>
-                    )}
+                <div className="flex min-w-0 items-center gap-3">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                      member.role === 'admin'
+                        ? 'bg-white text-black'
+                        : 'bg-white/[0.08] text-zinc-200'
+                    }`}
+                  >
+                    {member.display_name.slice(0, 1).toUpperCase()}
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-400">ID: {member.login_id}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] font-medium text-white">
+                      {member.display_name}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">
+                      {member.login_id} · {member.role === 'admin' ? 'Admin' : 'Employee'}
+                      {!member.active ? ' · Disabled' : ''}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       setResetTarget(member);
                       setNewPass('');
                     }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+                    title="Reset Password"
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-zinc-300 hover:bg-white/[0.14] hover:text-white"
                   >
                     <KeyRound className="h-3.5 w-3.5" />
-                    Reset PW
                   </button>
                   {!isSelf && (
                     <button
                       type="button"
                       onClick={() => void handleToggleActive(member)}
-                      className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-[11px] font-medium ${
+                      title={member.active ? 'Disable' : 'Enable'}
+                      className={`flex h-8 w-8 items-center justify-center rounded-full ${
                         member.active
-                          ? 'border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
-                          : 'border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                          ? 'bg-white/[0.06] text-rose-400 hover:bg-rose-500/15'
+                          : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
                       }`}
                     >
                       {member.active ? (
-                        <>
-                          <UserX className="h-3.5 w-3.5" /> Disable
-                        </>
+                        <UserX className="h-3.5 w-3.5" />
                       ) : (
-                        <>
-                          <UserCheck className="h-3.5 w-3.5" /> Enable
-                        </>
+                        <UserCheck className="h-3.5 w-3.5" />
                       )}
                     </button>
                   )}
@@ -211,40 +216,37 @@ export function AdminTeamView() {
 
       {/* Reset Password Modal */}
       {resetTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-5 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-6 backdrop-blur-sm">
           <form
             onSubmit={handleResetPassword}
-            className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl"
+            className="w-full max-w-[320px] rounded-[24px] border border-white/10 bg-[#1c1c1e] p-5 shadow-2xl"
           >
-            <h3 className="text-base font-semibold text-white">
-              Reset Password — {resetTarget.login_id}
+            <h3 className="text-center text-[16px] font-semibold text-white">
+              Reset {resetTarget.login_id}
             </h3>
-            <p className="mt-1 text-xs text-slate-400">
-              Set a new temporary password for {resetTarget.display_name}.
-            </p>
             <input
               type="password"
               minLength={6}
               required
               value={newPass}
               onChange={(e) => setNewPass(e.target.value)}
-              placeholder="New password (min 6 chars)"
-              className="mt-4 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none focus:border-indigo-500"
+              placeholder="New password (min 6)"
+              className="mt-4 w-full rounded-xl border border-white/[0.08] bg-black px-3 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-[#0a84ff]"
             />
             <div className="mt-4 flex gap-2.5">
               <button
                 type="button"
                 onClick={() => setResetTarget(null)}
-                className="flex-1 rounded-xl border border-slate-700 bg-slate-800 py-2.5 text-xs font-semibold text-white hover:bg-slate-700"
+                className="flex-1 rounded-xl bg-white/10 py-2.5 text-xs font-semibold text-white"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={resetBusy}
-                className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                className="flex-1 rounded-xl bg-white py-2.5 text-xs font-semibold text-black disabled:opacity-50"
               >
-                {resetBusy ? 'Saving…' : 'Update Password'}
+                {resetBusy ? 'Saving…' : 'Update'}
               </button>
             </div>
           </form>

@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { idbDelete, idbGet, idbPut, type StoredBlobRecord } from './idb';
+import { idbClear, idbDelete, idbGet, idbPut, type StoredBlobRecord } from './idb';
 import { sanitizeFileName } from './format';
 
 const ARCHIVE_DIR = 'aelios_archive';
@@ -122,6 +122,25 @@ export async function removeAdminLocalFile(attachmentId: string, fileName: strin
     }
   }
   await idbDelete('admin_files', attachmentId);
+}
+
+/** Clear all locally cached admin archive files (and optionally cached messages). */
+export async function clearAllAdminLocalStorage(includeMessages = false): Promise<void> {
+  if (isNativeAndroid()) {
+    try {
+      await Filesystem.rmdir({
+        path: ARCHIVE_DIR,
+        directory: Directory.Data,
+        recursive: true,
+      });
+    } catch {
+      // ignore if folder does not exist
+    }
+  }
+  await idbClear('admin_files');
+  if (includeMessages) {
+    await idbClear('admin_messages');
+  }
 }
 
 /** Save/share a file to the user's phone (Downloads, Photos, Files app, WhatsApp, etc.). */

@@ -1,11 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="28" fill="#0f172a"/>
-  <rect x="8" y="8" width="112" height="112" rx="22" fill="url(#g)"/>
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#4f46e5"/>
-      <stop offset="100%" stop-color="#0ea5e9"/>
+    <linearGradient id="ag" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="62%" stop-color="#e5e7eb"/>
+      <stop offset="100%" stop-color="#60a5fa"/>
     </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="32%" r="55%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <path d="M64 26 96 98H81.5L74.5 81H53.5L46.5 98H32L64 26Zm0 24.5L57.7 68h12.6L64 50.5Z" fill="#fff"/>
+  <rect width="128" height="128" rx="30" fill="#09090b"/>
+  <rect width="128" height="128" rx="30" fill="url(#glow)"/>
+  <rect x="1" y="1" width="126" height="126" rx="29" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+  <!-- Floating Antigravity-inspired delta & levitation arc -->
+  <path d="M64 25 L94 91 C95.6 94.5 92.8 98 89.2 97.1 L64 90.5 L38.8 97.1 C35.2 98 32.4 94.5 34 91 Z" fill="none" stroke="url(#ag)" stroke-width="7.5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M46 73 C56 64 72 64 82 73" fill="none" stroke="#60a5fa" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="64" cy="48" r="5.5" fill="#ffffff"/>
 </svg>

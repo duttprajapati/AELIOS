@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
-  CheckCircle2,
   CloudOff,
   Download,
   FileText,
   Film,
-  HardDrive,
   Image as ImageIcon,
   Reply,
 } from 'lucide-react';
@@ -16,7 +14,7 @@ import { exportBlobToPhone } from '../lib/nativeStorage';
 import type { AttachmentItem, ChatMessage } from '../types';
 
 function AttachmentCard({ att, isMine }: { att: AttachmentItem; isMine: boolean }) {
-  const { session, ensureAttachmentLocal, activeAdmins, showToast } = useApp();
+  const { session, ensureAttachmentLocal, showToast } = useApp();
   const isAdmin = session?.user.role === 'admin';
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,7 +23,6 @@ function AttachmentCard({ att, isMine }: { att: AttachmentItem; isMine: boolean 
     let url: string | null = null;
     let active = true;
 
-    // Auto-render inline thumbnail for images saved locally (or small active cloud images)
     if (att.file_kind === 'photo' && (att.saved_locally || !att.cloud_purged)) {
       ensureAttachmentLocal(att)
         .then((blob) => {
@@ -46,11 +43,7 @@ function AttachmentCard({ att, isMine }: { att: AttachmentItem; isMine: boolean 
     try {
       const blob = await ensureAttachmentLocal(att);
       if (!blob) {
-        showToast(
-          att.cloud_purged
-            ? 'Freed from cloud — not stored on this device.'
-            : 'Attachment unavailable offline.'
-        );
+        showToast(att.cloud_purged ? 'Freed from cloud.' : 'Unavailable offline.');
         return;
       }
       await exportBlobToPhone(blob, att.file_name, att.mime_type);
@@ -66,49 +59,34 @@ function AttachmentCard({ att, isMine }: { att: AttachmentItem; isMine: boolean 
 
   return (
     <div
-      className={`overflow-hidden rounded-xl border ${
-        isMine
-          ? 'border-indigo-300/25 bg-indigo-950/40'
-          : 'border-slate-700/80 bg-slate-950/60'
+      className={`overflow-hidden rounded-xl ${
+        isMine ? 'bg-black/20' : 'bg-black/40 border border-white/[0.06]'
       }`}
     >
       {att.file_kind === 'photo' && previewUrl && (
         <button
           type="button"
           onClick={() => void handleOpenOrSave()}
-          className="block w-full overflow-hidden bg-slate-900"
+          className="block w-full overflow-hidden bg-black"
         >
           <img
             src={previewUrl}
             alt={att.file_name}
-            className="max-h-56 w-full object-cover transition hover:opacity-95"
+            className="max-h-52 w-full object-cover"
           />
         </button>
       )}
 
-      <div className="flex items-center justify-between gap-2 px-3 py-2">
+      <div className="flex items-center justify-between gap-2.5 px-2.5 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800 text-slate-300">
-            <Icon className="h-4 w-4" />
-          </div>
+          <Icon className="h-4 w-4 shrink-0 opacity-80" />
           <div className="min-w-0">
-            <p className="truncate text-xs font-medium text-white">{att.file_name}</p>
-            <p className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+            <p className="truncate text-xs font-medium">{att.file_name}</p>
+            <p className="flex items-center gap-1.5 text-[10px] opacity-65">
               <span>{formatBytes(att.size_bytes)}</span>
-              {isAdmin && att.saved_locally && (
-                <span className="inline-flex items-center gap-0.5 text-emerald-400">
-                  <HardDrive className="h-2.5 w-2.5" /> Local
-                </span>
-              )}
               {isAdmin && att.cloud_purged && (
-                <span className="inline-flex items-center gap-0.5 text-amber-300">
-                  <CloudOff className="h-2.5 w-2.5" /> Cloud Freed
-                </span>
-              )}
-              {isAdmin && !att.cloud_purged && activeAdmins.length > 0 && (
-                <span className="inline-flex items-center gap-0.5 text-sky-300">
-                  <CheckCircle2 className="h-2.5 w-2.5" />
-                  {att.downloads.length}/{activeAdmins.length} admins
+                <span className="inline-flex items-center gap-0.5">
+                  <CloudOff className="h-2.5 w-2.5" /> Freed
                 </span>
               )}
             </p>
@@ -119,8 +97,8 @@ function AttachmentCard({ att, isMine }: { att: AttachmentItem; isMine: boolean 
           type="button"
           onClick={() => void handleOpenOrSave()}
           disabled={busy || (att.cloud_purged && !att.saved_locally)}
-          title="Save / open file"
-          className="shrink-0 rounded-lg bg-slate-800 p-2 text-slate-200 hover:bg-indigo-600 hover:text-white disabled:opacity-40"
+          title="Save"
+          className="shrink-0 rounded-full bg-white/10 p-1.5 hover:bg-white/20 disabled:opacity-35"
         >
           <Download className={`h-3.5 w-3.5 ${busy ? 'animate-pulse' : ''}`} />
         </button>
@@ -140,79 +118,57 @@ export function MessageBubble({
   const isMine = session?.user.id === message.sender_id;
 
   return (
-    <div className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
+    <div className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+      {!isMine && (
+        <span className="mb-1 ml-2 text-[11px] font-medium text-zinc-500">
+          {message.sender_name}
+          {message.sender_role === 'admin' ? ' · Admin' : ''}
+        </span>
+      )}
+
       <div
-        className={`group max-w-[86%] rounded-2xl px-3.5 py-2.5 shadow-md sm:max-w-[72%] ${
+        className={`group relative max-w-[82%] rounded-[20px] px-3.5 py-2.5 sm:max-w-[68%] ${
           isMine
-            ? 'rounded-br-md bg-indigo-600 text-white'
-            : 'rounded-bl-md border border-slate-800 bg-slate-900 text-slate-100'
+            ? 'rounded-br-[6px] bg-[#0a84ff] text-white'
+            : 'rounded-bl-[6px] border border-white/[0.06] bg-[#1c1c1e] text-[#f5f5f7]'
         }`}
       >
-        <div className="mb-1 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5">
-            <span className={`text-[11px] font-semibold ${isMine ? 'text-indigo-100' : 'text-sky-300'}`}>
-              {isMine ? 'You' : message.sender_name}
-            </span>
-            <span
-              className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
-                message.sender_role === 'admin'
-                  ? 'bg-amber-400/20 text-amber-200'
-                  : isMine
-                    ? 'bg-white/15 text-white/90'
-                    : 'bg-slate-800 text-slate-300'
-              }`}
-            >
-              {message.sender_role}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => onReply(message)}
-            title="Reply"
-            className={`rounded p-1 transition ${
-              isMine ? 'text-indigo-200 hover:bg-white/15' : 'text-slate-500 hover:bg-slate-800 hover:text-white'
-            }`}
-          >
-            <Reply className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
         {message.reply_preview && (
           <div
-            className={`mb-2 rounded-lg border-l-2 px-2.5 py-1.5 text-[11px] ${
-              isMine
-                ? 'border-indigo-200 bg-indigo-700/50 text-indigo-100'
-                : 'border-sky-400 bg-slate-800/80 text-slate-300'
+            className={`mb-1.5 rounded-lg border-l-2 px-2 py-1 text-[11px] ${
+              isMine ? 'border-white/60 bg-black/15 text-white/90' : 'border-zinc-500 bg-white/[0.05] text-zinc-400'
             }`}
           >
-            <span className="font-semibold">{message.reply_sender_name ?? 'Message'}: </span>
-            <span className="opacity-90">{message.reply_preview}</span>
+            <span className="font-medium">{message.reply_sender_name ?? ''}: </span>
+            <span className="line-clamp-1">{message.reply_preview}</span>
           </div>
         )}
 
         {message.body && (
-          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.body}</p>
+          <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.38]">{message.body}</p>
         )}
 
         {message.attachments.length > 0 && (
-          <div className="mt-2 space-y-2">
+          <div className={`${message.body ? 'mt-2' : ''} space-y-1.5`}>
             {message.attachments.map((att) => (
               <AttachmentCard key={att.id} att={att} isMine={isMine} />
             ))}
           </div>
         )}
 
-        <div
-          className={`mt-1.5 flex items-center justify-end gap-1.5 text-[10px] ${
-            isMine ? 'text-indigo-100/80' : 'text-slate-500'
-          }`}
-        >
-          <span>{formatTime(message.created_at)}</span>
-          {isMine && (
-            <span className="inline-flex items-center gap-0.5 font-medium text-emerald-200">
-              Sent <Check className="h-3 w-3" />
-            </span>
-          )}
+        <div className="mt-1 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => onReply(message)}
+            aria-label="Reply"
+            className="opacity-45 transition hover:opacity-100"
+          >
+            <Reply className="h-3 w-3" />
+          </button>
+          <span className={`text-[10px] ${isMine ? 'text-white/75' : 'text-zinc-500'}`}>
+            {formatTime(message.created_at)}
+          </span>
+          {isMine && <Check className="h-3 w-3 text-white/90" />}
         </div>
       </div>
     </div>

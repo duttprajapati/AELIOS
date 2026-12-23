@@ -1,11 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
-  <rect width="192" height="192" rx="42" fill="#0f172a"/>
-  <rect x="12" y="12" width="168" height="168" rx="34" fill="url(#g)"/>
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#4f46e5"/>
-      <stop offset="100%" stop-color="#0ea5e9"/>
+    <linearGradient id="ag" x1="0" y1="0" x2="192" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="62%" stop-color="#e5e7eb"/>
+      <stop offset="100%" stop-color="#60a5fa"/>
     </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="32%" r="55%">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <path d="M96 39 144 147h-21.7l-10.5-25.5H80.2L69.7 147H48L96 39Zm0 36.8L86.6 102h18.8L96 75.8Z" fill="#fff"/>
+  <rect width="192" height="192" rx="45" fill="#09090b"/>
+  <rect width="192" height="192" rx="45" fill="url(#glow)"/>
+  <rect x="1.5" y="1.5" width="189" height="189" rx="43.5" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="3"/>
+  <path d="M96 37.5 L141 136.5 C143.4 141.7 139.2 147 133.8 145.6 L96 135.8 L58.2 145.6 C52.8 147 48.6 141.7 51 136.5 Z" fill="none" stroke="url(#ag)" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M69 109.5 C84 96 108 96 123 109.5" fill="none" stroke="#60a5fa" stroke-width="7.5" stroke-linecap="round"/>
+  <circle cx="96" cy="72" r="8.2" fill="#ffffff"/>
 </svg>

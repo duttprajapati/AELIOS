@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { IS_LIVE_MODE, STORAGE_KEYS } from '../config';
 import { hashSecret, randomId, randomSalt } from '../lib/crypto';
 import {
+  clearAllGroupMessages,
   downloadAttachmentBlob,
   ensureDemoSeeded,
   fetchMessages,
@@ -16,6 +17,7 @@ import {
 import { detectFileKind } from '../lib/format';
 import { idbDelete, idbGetAll, idbPut, idbPutMany } from '../lib/idb';
 import {
+  clearAllAdminLocalStorage,
   hasAdminLocalFile,
   isBiometricAvailable,
   readAdminLocalFile,
@@ -79,6 +81,9 @@ interface AppContextValue {
   ensureAttachmentLocal: (att: AttachmentItem) => Promise<Blob | null>;
   confirmFreeCloudSpace: (att: AttachmentItem) => Promise<void>;
   confirmFreeCloudSpaceMany: (atts: AttachmentItem[]) => Promise<{ freed: number; failed: number }>;
+  clearGroupChat: (purgeCloudFiles?: boolean) => Promise<void>;
+  clearLocalDeviceCache: () => Promise<void>;
+  resetVaultCompletely: () => Promise<void>;
   cloudBytesUsed: number;
 }
 
@@ -601,6 +606,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [refreshAll, session, showToast]
   );
 
+  const clearGroupChat = useCallback(
+    async (purgeCloudFiles = true) => {
+      if (!session || session.user.role !== 'admin') return;
+      await clearAllGroupMessages(messages, purgeCloudFiles);
+      await clearAllAdminLocalStorage(true);
+      setMessages([]);
+      showToast('Group chat cleared');
+    },
+    [messages, session, showToast]
+  );
+
+  const clearLocalDeviceCache = useCallback(async () => {
+    if (!session || session.user.role !== 'admin') return;
+    await clearAllAdminLocalStorage(false);
+    setMessages((prev) =>
+      prev.map((m) => ({
+        ...m,
+        attachments: m.attachments.map((a) => ({ ...a, saved_locally: false })),
+      }))
+    );
+    showToast('Device cache cleared');
+  }, [session, showToast]);
+
+  const resetVaultCompletely = useCallback(async () => {
+    if (!session || session.user.role !== 'admin') return;
+    await clearAllGroupMessages(messages, true);
+    await clearAllAdminLocalStorage(true);
+    setMessages([]);
+    showToast('Vault reset complete');
+  }, [messages, session, showToast]);
+
   const unlockWithPin = useCallback(
     async (pin: string) => {
       if (!lockConfig) return true;
@@ -713,6 +749,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ensureAttachmentLocal,
     confirmFreeCloudSpace,
     confirmFreeCloudSpaceMany,
+    clearGroupChat,
+    clearLocalDeviceCache,
+    resetVaultCompletely,
     cloudBytesUsed,
   };
 

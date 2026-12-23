@@ -248,6 +248,12 @@ create policy "messages_insert_active"
   to authenticated
   with check (public.is_active_user() and sender_id = (select auth.uid()));
 
+drop policy if exists "messages_admin_delete" on public.messages;
+create policy "messages_admin_delete"
+  on public.messages for delete
+  to authenticated
+  using (public.is_active_admin());
+
 -- Attachments: follow the same visibility boundary as their parent message
 drop policy if exists "attachments_select_role_scoped" on public.attachments;
 create policy "attachments_select_role_scoped"
@@ -285,6 +291,12 @@ create policy "attachments_admin_update"
   to authenticated
   using (public.is_active_admin())
   with check (public.is_active_admin());
+
+drop policy if exists "attachments_admin_delete" on public.attachments;
+create policy "attachments_admin_delete"
+  on public.attachments for delete
+  to authenticated
+  using (public.is_active_admin());
 
 -- Attachment download receipts: visible to admins; inserted/updated by active admin for self
 drop policy if exists "downloads_select_admin" on public.attachment_downloads;

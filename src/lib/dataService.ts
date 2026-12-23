@@ -9,7 +9,7 @@ import type {
 } from '../types';
 import { hashSecret, randomId, randomSalt } from './crypto';
 import { loginIdToEmail, normalizeLoginId, sanitizeFileName } from './format';
-import { idbDelete, idbGet, idbGetAll, idbPut, idbPutMany, type StoredBlobRecord } from './idb';
+import { idbClear, idbDelete, idbGet, idbGetAll, idbPut, idbPutMany, type StoredBlobRecord } from './idb';
 import { hasAdminLocalFile } from './nativeStorage';
 import { supabase } from './supabase';
 
@@ -618,6 +618,43 @@ export async function freeAttachmentFromCloud(
     p_attachment_id: att.id,
   });
   if (rpcErr) throw new Error(rpcErr.message);
+}
+
+/** Delete all group chat messages (and optionally purge their files from cloud storage). */
+export async function clearAllGroupMessages(
+  messages: ChatMessage[],
+  purgeCloudFiles = true
+): Promise<void> {
+  if (!IS_LIVE_MODE || !supabase) {
+    await idbClear('demo_messages');
+    if (purgeCloudFiles) {
+      await idbClear('demo_files');
+    }
+    return;
+  }
+
+  if (purgeCloudFiles) {
+    const paths = messages.flatMap((m) =>
+      m.attachments.filter((a) => !a.cloud_purged).map((a) => a.storage_path)
+    );
+    // Remove storage objects in batches of 50
+    for (let i = 0; i < paths.length; i += 50) {
+      const chunk = paths.slice(i, i + 50);
+      await supabase.storage.from('attachments').remove(chunk);
+    }
+  }
+
+  const { error } = await supabase
+    .from('messages')
+    .delete()
+    .not('id', 'is', null);
+
+  if (error) {
+    throw new Error(
+      error.message ||
+        'Permission denied. Run the messages_admin_delete RLS policy in Supabase SQL Editor.'
+    );
+  }
 }
 
 // ---------------------------------------------------------------------------
