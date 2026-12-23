@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
+  Check,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   CloudOff,
   Download,
@@ -31,17 +33,23 @@ export function AdminVaultView() {
     activeAdmins,
     cloudBytesUsed,
     ensureAttachmentLocal,
-    confirmFreeCloudSpace,
+    confirmFreeCloudSpaceMany,
     showToast,
   } = useApp();
 
   const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState<'all' | FileKind>('all');
   const [cloudFilter, setCloudFilter] = useState<'all' | 'in_cloud' | 'freed'>('all');
-  const [selectedMonth, setSelectedMonth] = useState<string>(() => formatMonthKey(new Date().toISOString()));
+  const [selectedMonth, setSelectedMonth] = useState<string>(() =>
+    formatMonthKey(new Date().toISOString())
+  );
   const [exporting, setExporting] = useState(false);
-  const [confirmRow, setConfirmRow] = useState<VaultRow | null>(null);
-  const [purgingId, setPurgingId] = useState<string | null>(null);
+  const [showBackup, setShowBackup] = useState(false);
+
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [purging, setPurging] = useState(false);
 
   const rows = useMemo<VaultRow[]>(() => {
     const out: VaultRow[] = [];
@@ -73,7 +81,51 @@ export function AdminVaultView() {
     });
   }, [rows, search, kindFilter, cloudFilter]);
 
+  const selectableRows = useMemo(
+    () => filtered.filter((r) => !r.att.cloud_purged),
+    [filtered]
+  );
+
+  const selectedRows = useMemo(
+    () => rows.filter((r) => !r.att.cloud_purged && selectedIds.has(r.att.id)),
+    [rows, selectedIds]
+  );
+
+  const selectedBytes = useMemo(
+    () => selectedRows.reduce((sum, r) => sum + r.att.size_bytes, 0),
+    [selectedRows]
+  );
+
+  const incompleteSelectedCount = useMemo(
+    () => selectedRows.filter((r) => r.att.downloads.length < activeAdmins.length).length,
+    [selectedRows, activeAdmins.length]
+  );
+
+  const allVisibleSelected =
+    selectableRows.length > 0 && selectableRows.every((r) => selectedIds.has(r.att.id));
+
   const usagePercent = Math.min(100, Math.round((cloudBytesUsed / CLOUD_QUOTA_BYTES) * 100));
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const r of selectableRows) next.delete(r.att.id);
+      } else {
+        for (const r of selectableRows) next.add(r.att.id);
+      }
+      return next;
+    });
+  };
 
   const handleSaveFile = async (att: AttachmentItem) => {
     try {
@@ -106,277 +158,388 @@ export function AdminVaultView() {
     }
   };
 
-  const handleConfirmPurge = async () => {
-    if (!confirmRow) return;
-    setPurgingId(confirmRow.att.id);
+  const handleConfirmBatchPurge = async () => {
+    if (selectedRows.length === 0) return;
+    setPurging(true);
     try {
-      await confirmFreeCloudSpace(confirmRow.att);
-      setConfirmRow(null);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not free cloud space.');
+      await confirmFreeCloudSpaceMany(selectedRows.map((r) => r.att));
+      setSelectedIds(new Set());
+      setConfirmOpen(false);
     } finally {
-      setPurgingId(null);
+      setPurging(false);
     }
   };
 
   return (
-    <div className="scroll-smooth-touch h-full overflow-y-auto px-4 py-4">
-      <div className="mx-auto max-w-2xl space-y-4">
-        {/* Cloud Storage Gauge + Monthly Backup Export */}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-            <div className="flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-slate-200">
-                <Cloud className="h-4 w-4 text-sky-400" />
-                Free Cloud Relay
-              </span>
-              <span className="font-medium text-slate-400">
-                {formatBytes(cloudBytesUsed)} / {CLOUD_QUOTA_MB} MB
-              </span>
-            </div>
-            <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-slate-800">
-              <div
-                className={`h-full transition-all ${
-                  usagePercent > 80 ? 'bg-rose-500' : usagePercent > 55 ? 'bg-amber-500' : 'bg-sky-500'
+    <div className="flex h-full flex-col">
+      <div className="scroll-smooth-touch min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <div className="mx-auto max-w-2xl space-y-4 pb-6">
+          {/* Clean Cloud Storage Bar + Toggleable Backup */}
+          <div className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-200">
+                    <Cloud className="h-4 w-4 text-sky-400" />
+                    Cloud Storage
+                  </span>
+                  <span className="text-slate-400">
+                    {formatBytes(cloudBytesUsed)} / {CLOUD_QUOTA_MB} MB
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className={`h-full transition-all ${
+                      usagePercent > 80
+                        ? 'bg-rose-500'
+                        : usagePercent > 55
+                          ? 'bg-amber-500'
+                          : 'bg-sky-500'
+                    }`}
+                    style={{ width: `${Math.max(2, usagePercent)}%` }}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowBackup((v) => !v)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                  showBackup
+                    ? 'border-indigo-500/50 bg-indigo-500/15 text-indigo-200'
+                    : 'border-slate-700/80 bg-slate-950/60 text-slate-300 hover:bg-slate-800'
                 }`}
-                style={{ width: `${Math.max(2, usagePercent)}%` }}
+              >
+                <FileArchive className="h-3.5 w-3.5" />
+                Backup
+              </button>
+            </div>
+
+            {showBackup && (
+              <div className="mt-3.5 flex items-center gap-2 border-t border-slate-800/80 pt-3.5">
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                >
+                  {monthOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() => void handleMonthlyBackup()}
+                  className="shrink-0 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  {exporting ? 'Exporting…' : 'Export ZIP'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Clean Single-Row Search & Filters */}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search file or sender…"
+                className="w-full rounded-xl border border-slate-800 bg-slate-900/80 py-2.5 pl-9 pr-3 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
               />
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Tap <strong>Confirm &amp; Free</strong> after admins download files to stay free forever.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-              <FileArchive className="h-4 w-4 text-indigo-400" />
-              Monthly Backup (CSV + Files)
-            </span>
-            <div className="mt-2.5 flex gap-2">
+            <div className="flex gap-2">
               <select
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value)}
-                className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs text-white outline-none focus:border-indigo-500"
+                value={kindFilter}
+                onChange={(e) => setKindFilter(e.target.value as 'all' | FileKind)}
+                className="flex-1 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-2.5 text-xs text-slate-200 outline-none focus:border-indigo-500 sm:flex-none"
               >
-                {monthOptions.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
+                <option value="all">All types</option>
+                <option value="photo">Photos</option>
+                <option value="video">Videos</option>
+                <option value="pdf">PDFs</option>
               </select>
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => void handleMonthlyBackup()}
-                className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              <select
+                value={cloudFilter}
+                onChange={(e) => setCloudFilter(e.target.value as 'all' | 'in_cloud' | 'freed')}
+                className="flex-1 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-2.5 text-xs text-slate-200 outline-none focus:border-indigo-500 sm:flex-none"
               >
-                {exporting ? 'Building…' : 'Export ZIP'}
-              </button>
+                <option value="all">All status</option>
+                <option value="in_cloud">In Cloud</option>
+                <option value="freed">Freed</option>
+              </select>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Includes full message log CSV + all locally stored attachments for that month.
-            </p>
           </div>
-        </div>
 
-        {/* Search & Filters */}
-        <div className="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-900/60 p-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search filename, employee ID, or message…"
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2 pl-9 pr-3 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500"
-            />
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {(['all', 'photo', 'video', 'pdf'] as const).map((k) => (
+          {/* Selection Control Row */}
+          <div className="flex items-center justify-between px-1">
+            {selectableRows.length > 0 ? (
               <button
-                key={k}
                 type="button"
-                onClick={() => setKindFilter(k)}
-                className={`rounded-full px-3 py-1 text-[11px] font-medium capitalize transition ${
-                  kindFilter === k
-                    ? 'bg-indigo-600 text-white'
-                    : 'border border-slate-700 bg-slate-950 text-slate-400 hover:text-white'
-                }`}
+                onClick={toggleSelectAll}
+                className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white"
               >
-                {k === 'all' ? 'All types' : k}
-              </button>
-            ))}
-            <span className="mx-1 self-center text-slate-700">|</span>
-            {([
-              ['all', 'All'],
-              ['in_cloud', 'In Cloud'],
-              ['freed', 'Cloud Freed'],
-            ] as const).map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                onClick={() => setCloudFilter(val)}
-                className={`rounded-full px-3 py-1 text-[11px] font-medium transition ${
-                  cloudFilter === val
-                    ? 'bg-sky-600 text-white'
-                    : 'border border-slate-700 bg-slate-950 text-slate-400 hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Attachment List */}
-        {filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-800 py-10 text-center text-xs text-slate-500">
-            No matching attachments found in your archive.
-          </div>
-        ) : (
-          <div className="space-y-2.5 pb-6">
-            {filtered.map((row) => {
-              const { message, att } = row;
-              const Icon =
-                att.file_kind === 'photo' ? ImageIcon : att.file_kind === 'video' ? Film : FileText;
-              const downloadedCount = att.downloads.length;
-              const totalAdmins = Math.max(activeAdmins.length, downloadedCount, 1);
-
-              return (
-                <div
-                  key={att.id}
-                  className="rounded-2xl border border-slate-800 bg-slate-900/90 p-3.5 shadow"
+                <span
+                  className={`flex h-4 w-4 items-center justify-center rounded border transition ${
+                    allVisibleSelected
+                      ? 'border-indigo-500 bg-indigo-600 text-white'
+                      : 'border-slate-600 bg-slate-900'
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-800 text-indigo-300">
-                        <Icon className="h-5 w-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-white">{att.file_name}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-400">
-                          {message.sender_name} ({message.sender_login_id}) •{' '}
-                          {formatDateTime(att.created_at)} • {formatBytes(att.size_bytes)}
-                        </p>
-                        {message.body && (
-                          <p className="mt-1 line-clamp-2 text-xs text-slate-300">{message.body}</p>
-                        )}
-                      </div>
-                    </div>
+                  {allVisibleSelected && <Check className="h-3 w-3" />}
+                </span>
+                {allVisibleSelected
+                  ? 'Clear selection'
+                  : `Select all in cloud (${selectableRows.length})`}
+              </button>
+            ) : (
+              <span className="text-xs text-slate-500">All visible files are freed from cloud</span>
+            )}
 
-                    <button
-                      type="button"
-                      onClick={() => void handleSaveFile(att)}
-                      title="Save file to phone"
-                      className="shrink-0 rounded-xl border border-slate-700 bg-slate-800 p-2 text-slate-200 hover:bg-indigo-600 hover:text-white"
-                    >
-                      <Download className="h-4 w-4" />
-                    </button>
-                  </div>
+            <span className="text-[11px] text-slate-500">
+              {filtered.length} {filtered.length === 1 ? 'file' : 'files'}
+            </span>
+          </div>
 
-                  {/* Admin Download Tracking & Free Cloud Button */}
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-2.5">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      {att.saved_locally ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-300">
-                          <HardDrive className="h-3 w-3" /> Saved on this device
-                        </span>
+          {/* Clean, Airy Attachment List */}
+          {filtered.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-800 py-14 text-center text-xs text-slate-500">
+              No matching files in your vault.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {filtered.map(({ message, att }) => {
+                const Icon =
+                  att.file_kind === 'photo'
+                    ? ImageIcon
+                    : att.file_kind === 'video'
+                      ? Film
+                      : FileText;
+                const iconTone =
+                  att.file_kind === 'photo'
+                    ? 'bg-indigo-500/15 text-indigo-300'
+                    : att.file_kind === 'video'
+                      ? 'bg-sky-500/15 text-sky-300'
+                      : 'bg-amber-500/15 text-amber-300';
+
+                const isSelected = !att.cloud_purged && selectedIds.has(att.id);
+                const isExpanded = expandedId === att.id;
+                const downloadedCount = att.downloads.length;
+                const totalAdmins = Math.max(activeAdmins.length, downloadedCount, 1);
+
+                return (
+                  <div
+                    key={att.id}
+                    className={`rounded-2xl border transition ${
+                      isSelected
+                        ? 'border-indigo-500/60 bg-indigo-500/10'
+                        : 'border-slate-800/80 bg-slate-900/75 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 p-3">
+                      {/* Select Checkbox (for in-cloud files) */}
+                      {att.cloud_purged ? (
+                        <div
+                          title="Already freed from cloud"
+                          className="flex h-5 w-5 shrink-0 items-center justify-center text-slate-600"
+                        >
+                          <CloudOff className="h-4 w-4" />
+                        </div>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-300">
-                          Not saved locally yet
-                        </span>
-                      )}
-
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 font-medium text-sky-300">
-                        <CheckCircle2 className="h-3 w-3" />
-                        {downloadedCount}/{totalAdmins} admins downloaded
-                      </span>
-                    </div>
-
-                    {att.cloud_purged ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-800 px-2.5 py-1 text-[10px] font-semibold text-amber-300">
-                        <CloudOff className="h-3 w-3" />
-                        Cloud Freed{att.cloud_purged_by_name ? ` by ${att.cloud_purged_by_name}` : ''}
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmRow(row)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Confirm &amp; Free Cloud Space
-                      </button>
-                    )}
-                  </div>
-
-                  {/* List of which admins have saved it locally */}
-                  <div className="mt-2 flex flex-wrap gap-1">
-                    {activeAdmins.map((adm) => {
-                      const hasIt = att.downloads.some((d) => d.admin_id === adm.id);
-                      return (
-                        <span
-                          key={adm.id}
-                          className={`rounded px-1.5 py-0.5 text-[10px] ${
-                            hasIt
-                              ? 'bg-emerald-500/10 text-emerald-300'
-                              : 'bg-slate-800/80 text-slate-500'
+                        <button
+                          type="button"
+                          onClick={() => toggleSelect(att.id)}
+                          aria-label={`Select ${att.file_name}`}
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+                            isSelected
+                              ? 'border-indigo-500 bg-indigo-600 text-white'
+                              : 'border-slate-600 bg-slate-950/60 hover:border-slate-400'
                           }`}
                         >
-                          {hasIt ? '✓' : '○'} {adm.login_id}
+                          {isSelected && <Check className="h-3.5 w-3.5" />}
+                        </button>
+                      )}
+
+                      {/* File Icon */}
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconTone}`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </div>
+
+                      {/* Main Info (2 clean lines) */}
+                      <button
+                        type="button"
+                        onClick={() => (att.cloud_purged ? setExpandedId(isExpanded ? null : att.id) : toggleSelect(att.id))}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="truncate text-sm font-medium text-white">{att.file_name}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                          {message.sender_name} · {formatDateTime(att.created_at)} ·{' '}
+                          {formatBytes(att.size_bytes)}
+                        </p>
+                      </button>
+
+                      {/* Right Actions */}
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            att.cloud_purged
+                              ? 'bg-slate-800 text-slate-400'
+                              : downloadedCount >= activeAdmins.length && activeAdmins.length > 0
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : 'bg-sky-500/15 text-sky-300'
+                          }`}
+                        >
+                          {att.cloud_purged ? 'Freed' : `${downloadedCount}/${totalAdmins}`}
                         </span>
-                      );
-                    })}
+
+                        <button
+                          type="button"
+                          onClick={() => void handleSaveFile(att)}
+                          title="Save file to phone"
+                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                        >
+                          <Download className="h-4 w-4" />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(isExpanded ? null : att.id)}
+                          title={isExpanded ? 'Hide details' : 'Show details'}
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200"
+                        >
+                          {isExpanded ? (
+                            <ChevronUp className="h-4 w-4" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Expandable Details (keeps list clutter-free!) */}
+                    {isExpanded && (
+                      <div className="space-y-2.5 border-t border-slate-800/70 px-3.5 py-3 text-[11px]">
+                        {message.body && (
+                          <p className="text-xs leading-relaxed text-slate-300">{message.body}</p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 text-slate-400">
+                          <span className="inline-flex items-center gap-1">
+                            <HardDrive className="h-3 w-3 text-emerald-400" />
+                            {att.saved_locally ? 'Saved on this device' : 'Not saved locally yet'}
+                          </span>
+                          {att.cloud_purged && att.cloud_purged_by_name && (
+                            <span className="text-amber-300">
+                              · Freed by {att.cloud_purged_by_name}
+                            </span>
+                          )}
+                        </div>
+                        {activeAdmins.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeAdmins.map((adm) => {
+                              const hasIt = att.downloads.some((d) => d.admin_id === adm.id);
+                              return (
+                                <span
+                                  key={adm.id}
+                                  className={`rounded-md px-2 py-0.5 text-[10px] font-medium ${
+                                    hasIt
+                                      ? 'bg-emerald-500/15 text-emerald-300'
+                                      : 'bg-slate-800 text-slate-500'
+                                  }`}
+                                >
+                                  {hasIt ? '✓' : '○'} {adm.login_id}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Confirm & Free Cloud Space Modal */}
-      {confirmRow && (
+      {/* Bottom Action Bar (appears only when files are selected) */}
+      {selectedRows.length > 0 && (
+        <div className="shrink-0 border-t border-slate-800 bg-slate-900/95 px-4 py-3 backdrop-blur">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-white">
+                {selectedRows.length} selected ({formatBytes(selectedBytes)})
+              </p>
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="text-[11px] text-slate-400 hover:text-white"
+              >
+                Clear
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfirmOpen(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-rose-600/20 hover:bg-rose-500"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Confirm &amp; Free Cloud
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Batch Free Cloud Space Modal */}
+      {confirmOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-5 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-5 shadow-2xl">
             <div className="mb-3 flex items-center gap-2.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/20 text-amber-400">
                 <AlertTriangle className="h-5 w-5" />
               </div>
-              <h3 className="text-base font-semibold text-white">Free Cloud Space?</h3>
+              <h3 className="text-base font-semibold text-white">
+                Free {selectedRows.length} {selectedRows.length === 1 ? 'file' : 'files'}?
+              </h3>
             </div>
 
             <p className="text-xs leading-relaxed text-slate-300">
-              This will delete <strong>{confirmRow.att.file_name}</strong> (
-              {formatBytes(confirmRow.att.size_bytes)}) from the free cloud server. Your copy on this
-              admin device stays safe forever.
+              Deletes <strong>{selectedRows.length}</strong> selected{' '}
+              {selectedRows.length === 1 ? 'file' : 'files'} ({formatBytes(selectedBytes)}) from
+              cloud storage. Copies saved on this admin device stay safe forever.
             </p>
 
-            {confirmRow.att.downloads.length < activeAdmins.length && (
+            {incompleteSelectedCount > 0 && (
               <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-                Warning: Only <strong>{confirmRow.att.downloads.length}</strong> of{' '}
-                <strong>{activeAdmins.length}</strong> active admins have downloaded this file
-                locally yet! Admins who haven&apos;t downloaded it won&apos;t be able to fetch it
-                from the cloud afterward.
+                <strong>{incompleteSelectedCount}</strong> selected{' '}
+                {incompleteSelectedCount === 1 ? 'file has' : 'files have'} not been downloaded by
+                all {activeAdmins.length} active admins yet. Admins without a local copy won&apos;t
+                be able to fetch them afterward.
               </div>
             )}
 
             <div className="mt-5 flex gap-2.5">
               <button
                 type="button"
-                onClick={() => setConfirmRow(null)}
-                disabled={Boolean(purgingId)}
+                onClick={() => setConfirmOpen(false)}
+                disabled={purging}
                 className="flex-1 rounded-xl border border-slate-700 bg-slate-800 py-2.5 text-xs font-semibold text-white hover:bg-slate-700"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={Boolean(purgingId)}
-                onClick={() => void handleConfirmPurge()}
+                disabled={purging}
+                onClick={() => void handleConfirmBatchPurge()}
                 className="flex-1 rounded-xl bg-rose-600 py-2.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
               >
-                {purgingId ? 'Freeing…' : 'Confirm & Free'}
+                {purging ? 'Freeing…' : 'Confirm & Free'}
               </button>
             </div>
           </div>

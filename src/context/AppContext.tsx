@@ -78,6 +78,7 @@ interface AppContextValue {
   refreshTeam: () => Promise<void>;
   ensureAttachmentLocal: (att: AttachmentItem) => Promise<Blob | null>;
   confirmFreeCloudSpace: (att: AttachmentItem) => Promise<void>;
+  confirmFreeCloudSpaceMany: (atts: AttachmentItem[]) => Promise<{ freed: number; failed: number }>;
   cloudBytesUsed: number;
 }
 
@@ -568,6 +569,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [refreshAll, session, showToast]
   );
 
+  const confirmFreeCloudSpaceMany = useCallback(
+    async (atts: AttachmentItem[]) => {
+      if (!session || session.user.role !== 'admin') return { freed: 0, failed: 0 };
+      let freed = 0;
+      let failed = 0;
+      for (const att of atts) {
+        if (att.cloud_purged) continue;
+        try {
+          const local = await readAdminLocalFile(att.id, att.file_name, att.mime_type);
+          if (!local) {
+            const blob = await downloadAttachmentBlob(att);
+            if (!blob) throw new Error('Missing local copy');
+            await saveAdminLocalFile(att.id, att.file_name, att.mime_type, blob);
+            await recordAdminDownloadReceipt(att, session.user);
+          }
+          await freeAttachmentFromCloud(att, session.user);
+          freed++;
+        } catch {
+          failed++;
+        }
+      }
+      if (freed > 0) await refreshAll();
+      if (failed === 0) {
+        showToast(`Freed ${freed} file${freed === 1 ? '' : 's'} from cloud — local copies kept`);
+      } else {
+        showToast(`Freed ${freed}, ${failed} failed (retry later)`);
+      }
+      return { freed, failed };
+    },
+    [refreshAll, session, showToast]
+  );
+
   const unlockWithPin = useCallback(
     async (pin: string) => {
       if (!lockConfig) return true;
@@ -679,6 +712,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refreshTeam,
     ensureAttachmentLocal,
     confirmFreeCloudSpace,
+    confirmFreeCloudSpaceMany,
     cloudBytesUsed,
   };
 
